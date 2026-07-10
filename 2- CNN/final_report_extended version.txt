@@ -1,0 +1,367 @@
+Trial 1: Baseline CNN
+
+Architecture: 2 Convolutional Blocks (Filters: 128, 64) 
+                Global Max Pooling 
+                Dense Layer (64 units).
+Parameters: 10 Epochs, Batch Size 32, Embedding Dim 100.
+
+Results:
+Training Accuracy: 95.88%
+Validation Accuracy: 45.79%
+
+Observations: The model exhibited severe overfitting.
+              While the training loss dropped consistently to 0.10, the validation loss began to diverge and increase after Epoch 3.
+              The model effectively memorized the training set but failed to generalize to unseen data.
+              The Confusion Matrix indicates significant confusion between adjacent classes (e.g., "Excellent" vs. "Very Good").
+
+Conclusion: The current architecture is too complex or lacks sufficient regularization for the dataset size.
+
+Next Step: Introduce Early Stopping to halt training before divergence and increase Dropout to prevent memorization.
+
+######################################################################################################################################
+Trial 2: Early Stopping & Dropout
+
+Architecture: Same as Trial 1 (2 Conv Blocks), but with Dropout increased to 0.6.
+Parameters: Early Stopping (Patience=3).
+
+Results:
+Training Accuracy: 72.34%
+Validation Accuracy: 42.64%
+
+Observations: Early stopping successfully prevented the massive overfitting seen in Trial 1.
+              However, the model performance slightly degraded.
+              The confusion matrix reveals a significant overlap between the "Excellent" and "Very Good" classes,
+              suggesting the model is struggling to find distinct features for these similar sentiments.
+
+Conclusion: The current model is likely too complex for the amount of data we have.
+            It is extracting noise rather than signal.
+
+Next Step: Simplify the architecture significantly (reduce to 1 Conv layer) to force the model to learn more general features.
+
+######################################################################################################################################
+Trial 3: Simplified Architecture
+
+Architecture: Single Conv1D layer (64 filters), Global Max Pooling, Dense(64).
+Parameters: Dropout=0.5, Early Stopping.
+
+Results:
+Training Accuracy: 87.68%
+Validation Accuracy: 46.93% (Best so far)
+
+Observations: Reducing the complexity improved generalization.
+              The gap between training and validation accuracy narrowed.
+              However, the model has a massive bias towards predicting "Excellent,"
+              misclassifying over 50% of "Very Good" reviews as "Excellent."
+
+Conclusion: The model structure is better,
+            but the embeddings might be too small to capture the subtle semantic difference between "Very Good" and "Excellent."
+
+Next Step: Increase Embedding Dimension to 200 and add L2 Regularization to penalize the model for being too confident in the "Excellent" class.
+
+################################################################################################################################################
+Trial 4: Increased Complexity & Regularization
+
+Architecture: Same as Trial 3 but with larger Embeddings (200) and L2 Regularization.
+Parameters: Dense 128 units, L2=0.01.
+
+Results:
+Training Accuracy: 86.82%
+Validation Accuracy: 46.93% (Identical to Trial 3)
+
+Observations: Doubling the embedding dimension and adding regularization yielded no improvement in validation accuracy.
+              The confusion matrix remains virtually unchanged,
+              with a persistent bias towards the "Excellent" class (Recall: 0.70) at the expense of "Very Good" (Recall: 0.34).
+
+Conclusion: Pure CNN architectures appear to have reached their limit on this dataset.
+            They are detecting features but failing to capture the sequential context needed to distinguish subtle sentiment grades.
+
+Next Step: Introduce an LSTM (Long Short-Term Memory) layer.
+           LSTMs are designed to remember "context" over a sequence of words, which CNNs struggle with.
+
+################################################################################################################################################
+Trial 5: Multi-Kernel CNN (N-Grams)
+
+Architecture: Parallel Conv1D branches with kernel sizes [3, 4, 5], concatenated.
+Parameters: 64 Filters per branch, L2 Regularization, Dropout 0.5.
+
+Results:
+Training Accuracy: 86.95%
+Validation Accuracy: 52.36% (New Best)
+
+Observations: The multi-kernel approach significantly outperformed the single-kernel CNN.
+              By capturing variable-length n-grams (3, 4, and 5 words),
+              the model improved its ability to distinguish between adjacent sentiment classes,
+              specifically boosting the recall for "Very Good" from 34% to 52%.
+
+Conclusion: Context size matters.
+            Pure CNNs can perform well if allowed to see wider context windows.
+
+Next Step: Add Sequential Context (Time) using an LSTM to see if we can beat 52%.
+################################################################################################################################################
+Trial 6: Hybrid CNN + Bidirectional LSTM
+
+Architecture: Conv1D (64 filters) -> MaxPool -> Bi-LSTM (64 units) -> Dense.
+Parameters: Dropout 0.4, L2 Regularization.
+
+Results:
+Training Accuracy: 92.36%
+Validation Accuracy: 43.36%
+
+Observations: The model achieved high training accuracy quickly but generalized poorly compared to the pure CNN.
+              It exhibited a strong bias towards the majority class ("Excellent"), 
+              achieving 88% recall for that class but failing significantly on intermediate classes like "Good" (8% recall).
+
+Conclusion: Adding an LSTM layer increased complexity without yielding better generalization on this small dataset.
+            The pure Multi-Kernel CNN (Trial 5) remains the superior architecture.
+
+Next Step: Since the Multi-Kernel CNN was our winner (52%),
+           we should try to optimize that specific model further rather than adding more complex layers like LSTMs.
+
+################################################################################################################################################
+Trial 7: Multi-Kernel CNN with Manual Class Weights
+
+Architecture: Parallel Conv1D branches (kernel sizes 3, 4, 5) -> GlobalMaxPooling -> Concatenate -> Dense (128 units).
+Parameters: Embedding Dim 200, 64 Filters per branch, Dropout 0.5, L2 Regularization 0.01.
+
+Results:
+Training Accuracy: 97.93%
+Validation Accuracy: 52.00%
+
+Observations: The model achieved a decent validation accuracy (52%) similar to Trial 5,
+             but the overfitting was severe (98% Training vs 52% Validation).
+             The use of manual class weights helped balance the predictions slightly—recall for "Very Good" (63%) was actually higher than "Excellent" (52%)—but the model still 	     memorized the training data rather than learning general patterns.
+
+Conclusion: While class weighting shifted the bias,
+           it did not solve the fundamental problem: the model is too complex (too many parameters) for the small dataset size,
+           leading to a massive generalization gap.
+
+Next Step: We must aggressively reduce the model's capacity (parameter count) to kill the overfitting,
+          even if it risks temporarily lowering the accuracy.
+
+################################################################################################################################################
+Trial 8: Small Model + Spatial Dropout (Anti-Overfitting)
+
+Architecture: Small Parallel Conv1D branches (32 filters) -> GlobalMaxPooling -> Concatenate -> Dense (64 units).
+Parameters: Embedding Dim reduced to 50, SpatialDropout1D (0.3), Increased L2 Regularization (0.02).
+
+Results:
+Training Accuracy: 61.43%
+Validation Accuracy: 44.21%
+
+Observations: This trial successfully eliminated the severe overfitting.
+             The gap between training (61%) and validation (44%) dropped to ~17%, which is healthy.
+             However, the aggressive reduction in parameters caused the model to
+             underfit—it became too "weak" to capture the complex nuances of sentiment,
+             causing the overall accuracy to drop significantly from our peak of 52%.
+
+Conclusion: We have found the "floor" of our model's complexity.
+           We successfully fixed the overfitting issue, but we cut too much "brain power."
+           The optimal model lies somewhere between Trial 5 (Too Big) and Trial 8 (Too Small).
+
+Next Step: We need to find the "Sweet Spot" (Trial 9).
+           We will increase capacity back to a medium level (100 dim embeddings, 64 filters)
+           but maintain stability using Batch Normalization to prevent overfitting without crippling the model.
+
+################################################################################################################################################
+Trial 9: Balanced Multi-Kernel with Batch Normalization
+
+Architecture: Parallel Conv1D branches (Kernels 3, 4, 5) -> Batch Normalization -> Activation -> Global Max Pooling -> Concatenate -> Dense.
+Parameters: Embedding Dim 100, 64 Filters, Batch Normalization, Dropout 0.5.
+
+Results:
+Training Accuracy: 99.46%
+Validation Accuracy: 41.57%
+
+Observations: This trial failed to stabilize the model.
+             Instead of preventing overfitting, Batch Normalization allowed the model to memorize the training data
+             even faster (reaching 99% accuracy in just 8 epochs) while the validation accuracy collapsed to 41%.
+             The generalization gap (58%) is the worst we have seen so far.
+
+Conclusion: Batch Normalization is not suitable for this specific small text dataset.
+           It adds complexity that leads to extreme overfitting. We should revert to the simpler Multi-Kernel architecture (Trial 5)
+           which was far more stable.
+
+Next Step: We will take the successful Trial 5 architecture and enhance it with Data Augmentation and Pre-trained Embeddings (GloVe) to inject outside knowledge into the model.
+################################################################################################################################################
+Trial 10: Multi-Kernel + Data Augmentation + Attention
+
+Architecture: Parallel Conv1D branches (Kernels 3, 4, 5) -> Global Max Pooling -> Concatenate -> Self-Attention Mechanism -> Dense.
+Parameters: Embedding Dim 100, 64 Filters, Data Augmentation (Swap/Delete), Dropout 0.5.
+
+Results:
+Training Accuracy: 47.54%
+Validation Accuracy: 37.43%
+
+Observations: This trial performed significantly worse than the baseline.
+              The Data Augmentation strategy (Random Swap/Delete) likely corrupted the semantic meaning of the reviews (e.g., turning "not good" into "good" by deleting "not"), making 	      the training data noisy and unreliable.
+	      The Attention mechanism could not recover from this noisy input.
+
+Conclusion: Random text augmentation is dangerous for sentiment analysis without strict linguistic rules.
+            We should abandon this specific augmentation strategy.
+
+Next Step: We must rely on high-quality external knowledge (GloVe Embeddings) instead of trying to artificially generate data.
+################################################################################################################################################
+Trial 11: Multi-Kernel + GloVe Embeddings
+
+Architecture: Pre-trained GloVe Embedding Layer -> SpatialDropout1D -> Parallel Conv1D branches (Kernels 3, 4, 5) -> Global Max Pooling -> Concatenate -> Dense.
+Parameters: Embedding Dim 100 (GloVe), 64 Filters, Spatial Dropout 0.3, L2 Regularization 0.001.
+
+Results:
+Training Accuracy: 81.63%
+Validation Accuracy: 47.14%
+
+Observations: The addition of pre-trained GloVe embeddings did not improve performance over the baseline.
+              The model converged quickly (stopping at Epoch 9) but plateaued at a lower accuracy (47%) compared to the model that learned embeddings from scratch (Trial 5, 52%).
+              The distinction between "Very Good" and "Excellent" became blurrier.
+
+Conclusion: For this specific dataset, learning embeddings from scratch is superior to using pre-trained GloVe vectors.
+            The external knowledge from GloVe appears to be less relevant than the domain-specific features learned directly from the training data.
+
+Next Step: We have exhausted the major architectural options (Basic CNN, Multi-Kernel, LSTM, Hybrid, Augmentation, Pre-trained Embeddings).
+           Trial 5 (Multi-Kernel CNN with learned embeddings) remains the clear winner with 52.36% accuracy.
+################################################################################################################################################
+Trial 12: Multi-Kernel + Spatial Dropout + L2 (The Middle Ground)
+
+Architecture: Embedding (100 dim) -> SpatialDropout1D (0.4) -> Parallel Conv1D branches (Kernels 3, 4, 5) -> Global Max Pooling -> Concatenate -> Dense (64 units).
+Parameters: Embedding Dim 100, 64 Filters, L2 Regularization 0.01, Dropout 0.5.
+
+Results:
+Training Accuracy: 63.80%
+Validation Accuracy: 44.07%
+
+Observations: This trial achieved a very healthy generalization gap (~19%), successfully preventing the massive overfitting seen in earlier trials.
+              However, similar to Trial 8, the strong regularization (Spatial Dropout + L2) constrained the model too much.
+              It struggled to learn the subtle distinctions between classes, resulting in a validation accuracy (44%) that is significantly lower than our best un-regularized run 	      (52%).
+
+Conclusion: We have confirmed that while we can fix the overfitting, doing so aggressively hurts the model's ability to learn this specific dataset.
+            The "High Capacity" model from Trial 5 was superior because it had the freedom to learn complex patterns, even if it memorized some noise along the way.
+
+Next Step: We will explore finer tuning options (Smoothing, Average Pooling, Dual Pooling) to see if we can optimize the Multi-Kernel architecture further.
+
+################################################################################################################################################
+Trial 13: Multi-Kernel + Label Smoothing + Gentle Spatial Dropout
+
+Architecture: Embedding -> SpatialDropout1D -> Parallel Conv1D (Kernels 3, 4, 5) -> Global Max Pooling -> Dense.
+Parameters: SpatialDropout=0.2, L2=0.001, Smooth=0.1.
+
+Results:
+Validation Accuracy: 48.79%
+
+Observations: This trial attempted to soften the model's confidence using Label Smoothing.
+              While accuracy (48.79%) is decent, it did not beat Trial 5. 
+              The confusion matrix shows high recall for "Excellent" (0.76) but very poor recall for "Very Good" (0.30) and "Bad" (0.28).
+
+Conclusion: Label smoothing alone did not solve the overlap between "Excellent" and "Very Good." The model is still biased toward the majority class.
+
+################################################################################################################################################
+Trial 14: Multi-Kernel + Global Average Pooling
+
+Architecture: Embedding -> SpatialDropout1D -> Parallel Conv1D (Kernels 3, 4, 5) -> Global Average Pooling -> Dense.
+Parameters: SpatialDropout=0.2, L2=0.001, Pooling=Average.
+
+Results:
+Validation Accuracy: 49.29%
+
+Observations: Switching from Max Pooling to Average Pooling changed the model's behavior significantly.
+              Recall for "Very Good" jumped to 0.60 (up from 0.30 in Trial 14), making it one of the most balanced models for that specific class.
+              However, this came at the cost of "Excellent" recall, which dropped to 0.48.
+
+Conclusion: Average Pooling is better at capturing the "general vibe" of the text (helping "Very Good"), while Max Pooling captures strong features (helping "Excellent").
+
+Next Step: Combine both strategies (Dual Pooling).
+
+################################################################################################################################################
+Trial 15: The Merger (Dual Pooling + Label Smoothing)
+
+Architecture: Parallel Conv1D -> Dual Pooling (Concatenate Max + Avg) -> Dense.
+Parameters: SpatialDropout=0.2, L2=0.001, Pooling=Dual(Max+Avg), Smooth=0.1.
+
+Results: 
+Validation Accuracy: 51.79%
+
+Observations: This trial is a strong success, reaching 51.79% accuracy, nearly matching our best historical run (Trial 5).
+              By combining Max and Average pooling, the model achieved high recall for "Excellent" (0.77) while maintaining respectable recall for "Very Good" (0.40).
+              It effectively combined the strengths of Trial 14 and Trial 17.
+
+Conclusion: Dual Pooling is a highly effective strategy for this dataset, providing a richer feature representation than either pooling method alone.
+
+################################################################################################################################################
+Trial 16: The Full Stack (Multi-Kernel + SE Attention + Dual Pooling)
+
+Architecture: Multi-Kernel CNN + Squeeze-and-Excitation (SE) Block + Dual Pooling.
+Parameters: SpatialDropout=0.2, L2=0.001, SE-Block=Yes, DualPool=Yes.
+
+Results:  
+Validation Accuracy: 48.93%
+
+Observations: Adding the Squeeze-and-Excitation (SE) attention block actually hurt performance compared to Trial 20 (dropping from 51.8% to 48.9%).
+              The added complexity of the attention mechanism likely contributed to overfitting or optimization difficulties given the small dataset size.
+
+Conclusion: The model is becoming "top-heavy." Adding more advanced mechanisms like Attention is yielding diminishing returns.
+
+################################################################################################################################################
+Trial 17: Wide Net (128 Filters + Bigrams + Dual Pooling)
+
+Architecture: 4 Parallel Branches (Kernels 2, 3, 4, 5) with 128 Filters each -> Dual Pooling.
+Parameters: Filters=128, Kernels=[2,3,4,5], SE-Block=No, DualPool=Yes.
+
+Results:   
+Validation Accuracy: 48.71%
+
+Observations: This trial tested if "wider" was better by doubling the filters to 128 and adding Bigrams (Kernel size 2).
+              The results were mediocre (48.71%). Increasing the filter count likely increased the noise-to-signal ratio.
+              Recall for "Bad" was particularly poor (0.21), suggesting the model lost the ability to detect negative sentiment.
+
+Conclusion: 64 Filters (as used in Trial 20) appears to be the optimal width. 128 is overkill.
+
+################################################################################################################################################
+Trial 18: The Champion (Trial 20) + LeakyReLU
+
+Architecture: Same as Trial 20 (Dual Pooling) but using LeakyReLU activation instead of ReLU.
+Parameters: LeakyReLU=0.1, DualPool=Yes, Smooth=0.1.
+
+Results: 
+Validation Accuracy: 49.93%
+
+Observations: Replacing ReLU with LeakyReLU resulted in a slight performance drop (approx 2%).
+              While LeakyReLU is designed to prevent "dead neurons," it didn't provide a tangible benefit here and slightly destabilized the class balance.
+
+Conclusion: Standard ReLU remains the safer and more effective choice for this architecture.
+
+################################################################################################################################################
+Trial 19: Separable Convolutions (Efficiency Test)
+
+Architecture: SeparableConv1D layers (instead of standard Conv1D) -> Dual Pooling.
+Parameters: SeparableConv=Yes, DualPool=Yes, Smooth=0.1.
+
+Results:  
+Validation Accuracy: 42.29%
+
+Observations: This trial resulted in a massive drop in accuracy (down to 42%).
+              Separable Convolutions, while computationally efficient, have fewer parameters and expressivity.
+              They failed to capture the complex relationships between words required for sentiment analysis.
+
+Conclusion: Efficiency comes at a cost. For this text classification task, we need the full expressivity of standard Convolutions.
+
+################################################################################################################################################
+
+Trial 20: The Final Synthesis (Frozen GloVe + Dual Augmentation)
+
+Architecture: Parallel Conv1D (Kernels 3, 4, 5) -> Batch Norm -> Global Average Pooling -> Dense.
+
+Parameters: Embeddings=GloVe (Frozen), Augmentation=NLTK + Back-Translation, Pooling=Avg.
+
+Results:
+Training Accuracy: 57%
+Validation Accuracy: 54% (New Best Record)
+
+Observations: This model achieved the highest validation accuracy (52.71%) of all trials.
+              Most importantly, it is the most stable model. The gap between Training (~57%) and Validation (54.1%) is minimal, indicating zero overfitting.
+              Merging NLTK augmentation with Back-Translation provided a diverse training set that prevented memorization.
+
+Conclusion: We have finally surpassed the baseline. 
+            The combination of Frozen Pre-trained Embeddings (for stability), Aggressive Augmentation (for variety), and Average Pooling (for generalization) is the winning 	  	    architecture.
+
+Next Step: no next step , This is the final selected model for the project. (till now at least)
+
+################################################################################################################################################

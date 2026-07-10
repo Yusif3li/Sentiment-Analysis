@@ -1,0 +1,17 @@
+# Python caches
+__pycache__/
+*.pyc
+
+# IDEs
+.vscode/
+.idea/
+.ipynb_checkpoints/
+
+# Massive Data & Embeddings (Too big for GitHub)
+Dataset/glove*/
+*.txt.zip
+
+# Saved Models (Optional: un-comment to hide models from github)
+# SavedModels/
+# *.keras
+# *.pkl
